@@ -7,6 +7,7 @@ import {
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   sendPasswordResetEmail,
+  sendEmailVerification,
   onIdTokenChanged,
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -155,6 +156,35 @@ export class AuthClient {
   }
 
   /**
+   * Send (or resend) Firebase's email-verification link after re-authenticating
+   * the supplied credentials. This never creates a clinical server session.
+   */
+  public static async resendEmailVerification(
+    email: string,
+    pass: string
+  ): Promise<{ alreadyVerified: boolean }> {
+    let authenticatedUid: string | null = null;
+    try {
+      const credential = await signInWithEmailAndPassword(auth, email.trim(), pass);
+      authenticatedUid = credential.user.uid;
+      await credential.user.reload();
+
+      if (credential.user.emailVerified) {
+        return { alreadyVerified: true };
+      }
+
+      await sendEmailVerification(credential.user);
+      return { alreadyVerified: false };
+    } catch (err) {
+      throw mapAuthError(err);
+    } finally {
+      if (authenticatedUid && auth.currentUser?.uid === authenticatedUid) {
+        await firebaseSignOut(auth).catch(() => {});
+      }
+    }
+  }
+
+  /**
    * Email/password sign in. Firebase Authentication validates the credential;
    * the backend only exchanges the verified identity for tenant/session authority.
    */
@@ -165,7 +195,19 @@ export class AuthClient {
   ): Promise<LoginResponsePayload> {
     try {
       const cleanEmail = email.trim();
-      await signInWithEmailAndPassword(auth, cleanEmail, pass);
+      const credential = await signInWithEmailAndPassword(auth, cleanEmail, pass);
+      await credential.user.reload();
+
+      if (!credential.user.emailVerified) {
+        await firebaseSignOut(auth).catch(() => {});
+        throw new AuthError({
+          code: 'EMAIL_VERIFICATION_REQUIRED',
+          message: 'Firebase account email is not verified.',
+          statusCode: 403,
+          userMessage: 'Your email address has not been verified. Use the verification link sent to your email before signing in.',
+        });
+      }
+
       return await this.establishServerSession(options);
     } catch (err) {
       throw mapAuthError(err);

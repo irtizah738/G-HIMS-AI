@@ -28,7 +28,7 @@ export function assertVerifiedIdentityAssurance(
       code: 'EMAIL_VERIFICATION_REQUIRED',
       message: 'Production-like staff identity has no verified email claim.',
       statusCode: 403,
-      userMessage: 'Verify your clinical account email with your identity provider before signing in.',
+      userMessage: 'Your Firebase account email must be verified before you can sign in to the clinical workspace.',
     });
   }
 }

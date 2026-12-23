@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { mapAuthError } from '@/lib/auth/auth-errors';
+import { AuthClient } from '@/lib/auth/auth-client';
 import { HelixisMark } from '@/components/branding/HelixisMark';
 
 interface LoginFacility {
@@ -56,6 +57,9 @@ export function LoginPortal() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [verificationRequired, setVerificationRequired] = useState(false);
+  const [verificationSending, setVerificationSending] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,6 +118,8 @@ export function LoginPortal() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError(null);
+    setVerificationRequired(false);
+    setVerificationNotice(null);
 
     const selectedTenantId = resolveFacilityTenantId(tenantId, facilities);
     if (!selectedTenantId) {
@@ -148,9 +154,36 @@ export function LoginPortal() {
         }
       }
     } catch (err: any) {
-      setLocalError(err?.userMessage || err?.message || 'Authentication failed. Please check credentials.');
+      const mapped = mapAuthError(err);
+      setLocalError(mapped.userMessage || mapped.message || 'Authentication failed. Please check credentials.');
+      setVerificationRequired(mapped.code === 'EMAIL_VERIFICATION_REQUIRED');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setLocalError(null);
+    setVerificationNotice(null);
+    if (!email.trim() || !password) {
+      setLocalError('Enter your account email and password before requesting a verification link.');
+      return;
+    }
+
+    setVerificationSending(true);
+    try {
+      const result = await AuthClient.resendEmailVerification(email, password);
+      if (result.alreadyVerified) {
+        setVerificationRequired(false);
+        setVerificationNotice('Your email is already verified. Try signing in again.');
+      } else {
+        setVerificationNotice('A verification link has been sent. Open it, then return here and sign in again.');
+      }
+    } catch (err: any) {
+      const mapped = mapAuthError(err);
+      setLocalError(mapped.userMessage || mapped.message || 'Unable to send the verification email.');
+    } finally {
+      setVerificationSending(false);
     }
   };
 
@@ -284,6 +317,27 @@ export function LoginPortal() {
               <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-start gap-3 text-xs text-red-300 animate-in fade-in">
                 <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
                 <div className="flex-1 leading-relaxed">{displayError}</div>
+              </div>
+            )}
+            {verificationRequired && (
+              <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+                <p className="mb-2 text-xs leading-relaxed text-amber-200">
+                  Verify ownership of this email address before accessing the clinical workspace.
+                </p>
+                <button
+                  type="button"
+                  data-testid="login-resend-verification"
+                  onClick={handleResendVerification}
+                  disabled={verificationSending || submitting}
+                  className="rounded-lg border border-amber-400/40 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/10 disabled:opacity-50"
+                >
+                  {verificationSending ? 'Sending verification link…' : 'Resend verification email'}
+                </button>
+              </div>
+            )}
+            {verificationNotice && (
+              <div role="status" className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs leading-relaxed text-emerald-200">
+                {verificationNotice}
               </div>
             )}
 

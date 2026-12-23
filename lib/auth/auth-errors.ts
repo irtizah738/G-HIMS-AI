@@ -79,7 +79,7 @@ export function getDefaultUserMessage(code: AuthErrorCode): string {
     case 'NETWORK_UNAVAILABLE':
       return 'Network connection is unavailable. Switched to offline clinical cache mode.';
     case 'EMAIL_VERIFICATION_REQUIRED':
-      return 'Verify your account email with the hospital identity provider before production access.';
+      return 'Your account email must be verified before you can access the clinical workspace.';
     case 'MFA_REQUIRED':
       return 'Complete multifactor authentication for privileged hospital access.';
     case 'AUTHENTICATION_REQUIRED':

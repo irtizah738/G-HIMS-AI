@@ -43,6 +43,24 @@ const token = (claims: Record<string, unknown> = {}) => ({
   firebase: { sign_in_provider: 'password', ...claims },
 } as unknown as DecodedIdToken);
 
+describe('Email/password verification workflow', () => {
+  test('client requires Firebase email verification and exposes a resend path without bypassing the server gate', async () => {
+    const [client, login, assurance] = await Promise.all([
+      source('lib/auth/auth-client.ts'),
+      source('components/auth/login-portal.tsx'),
+      source('server/auth/identity-assurance.ts'),
+    ]);
+    expect(client).toContain('await credential.user.reload()');
+    expect(client).toContain('if (!credential.user.emailVerified)');
+    expect(client).toContain("code: 'EMAIL_VERIFICATION_REQUIRED'");
+    expect(client).toContain('await sendEmailVerification(credential.user)');
+    expect(client).toContain('public static async resendEmailVerification(');
+    expect(login).toContain('AuthClient.resendEmailVerification(email, password)');
+    expect(login).toContain('data-testid="login-resend-verification"');
+    expect(assurance).toContain("claims.email_verified !== true");
+  });
+});
+
 describe('Production identity assurance', () => {
   test('production refuses unverified email and missing identity, but tests remain isolated', () => {
     expect(() => assertVerifiedIdentityAssurance({ email: 'doctor@example.invalid', email_verified: false }, 'PRODUCTION'))
